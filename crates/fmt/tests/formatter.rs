@@ -1885,3 +1885,86 @@ fn variable_layout_measures_printed_int_types() {
     assert_eq!(format(source, path, config.clone()), expected);
     assert_eq!(format(expected, path, config), expected);
 }
+
+#[test]
+fn yul_comment_after_last_block_stays_in_place() {
+    // A trailing comment belongs to the end of the loop or `switch`, not to the first block that
+    // shares its line. <https://github.com/foundry-rs/foundry/issues/19539>
+    for (source, expected) in [
+        (
+            r#"contract C {
+    function f() internal pure {
+        assembly {
+            for {
+
+            } byte(n, s) {
+                n := add(n, 1)
+            } {
+
+            } // Scan for '\0'.
+            mstore(result, n)
+        }
+    }
+}
+"#,
+            r#"contract C {
+    function f() internal pure {
+        assembly {
+            for {} byte(n, s) {
+                n := add(n, 1)
+            } {} // Scan for '\0'.
+            mstore(result, n)
+        }
+    }
+}
+"#,
+        ),
+        (
+            r#"contract C {
+    function f() internal pure {
+        assembly {
+            for { let i := 0 } lt(i, 10) { i := add(i, 1) } { mstore(i, 7) } // Fill.
+            mstore(result, n)
+        }
+    }
+}
+"#,
+            r#"contract C {
+    function f() internal pure {
+        assembly {
+            for { let i := 0 } lt(i, 10) { i := add(i, 1) } { mstore(i, 7) } // Fill.
+            mstore(result, n)
+        }
+    }
+}
+"#,
+        ),
+        (
+            r#"contract C {
+    function f() internal pure {
+        assembly {
+            switch n case 0 { n := 1 } default { n := 2 } // Default.
+            mstore(result, n)
+        }
+    }
+}
+"#,
+            r#"contract C {
+    function f() internal pure {
+        assembly {
+            switch n
+            case 0 { n := 1 }
+            default { n := 2 } // Default.
+            mstore(result, n)
+        }
+    }
+}
+"#,
+        ),
+    ] {
+        let config = Arc::new(FormatterConfig::default());
+        let path = Path::new("test.sol");
+        assert_eq!(format(source, path, config.clone()), expected);
+        assert_eq!(format(expected, path, config), expected);
+    }
+}
