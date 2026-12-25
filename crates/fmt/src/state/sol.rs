@@ -2845,7 +2845,7 @@ impl<'ast> State<'_, 'ast> {
                 (if header_len < self.space_left() { header_len } else { 2 }, None)
             };
         if !self.is_inline_stmt(then, then_margin, body_len)
-            || els_opt.is_some_and(|els| !self.is_inline_stmt(els, 6, None))
+            || els_opt.is_some_and(|els| !self.is_inline_else(els))
         {
             return Decision { outcome: false, is_cached: false };
         }
@@ -2887,9 +2887,17 @@ impl<'ast> State<'_, 'ast> {
             return false;
         }
         if let ast::StmtKind::If(_, _, Some(els)) = &stmt.kind {
-            return self.is_inline_stmt(els, 6, None);
+            return self.is_inline_else(els);
         }
         true
+    }
+
+    /// Checks if the body of an `else` or `else if` branch fits on the line of its header.
+    fn is_inline_else(&self, els: &'ast ast::Stmt<'ast>) -> bool {
+        // The measured span of an `else if` starts at its condition, so its header is `else if (`.
+        // `is_inline_stmt` rejects an exact fit, so count one column less to use the whole line.
+        let header_len = if matches!(els.kind, ast::StmtKind::If(..)) { 8 } else { 6 };
+        self.is_inline_stmt(els, header_len, None)
     }
 
     fn inline_stmt_span(stmt: &ast::Stmt<'_>) -> Span {

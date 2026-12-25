@@ -1885,3 +1885,45 @@ fn variable_layout_measures_printed_int_types() {
     assert_eq!(format(source, path, config.clone()), expected);
     assert_eq!(format(expected, path, config), expected);
 }
+
+#[test]
+fn else_if_layout_measures_its_header() {
+    // <https://github.com/foundry-rs/foundry/issues/19539>
+    let source = |arg: &str| {
+        format!(
+            r#"contract C {{
+    function f() external {{
+        if (kind == 1) absoluteCaps.setCap(POOL_ID, capsCap, capsCap);
+        else if (kind == 2) dynamicCaps.setCap(POOL_ID, {arg}, uint64(1 days), uint64(vm.getBlockTimestamp() - 1 days));
+        else absoluteCaps.setCap(POOL_ID, 0, capsCap);
+    }}
+}}
+"#
+        )
+    };
+    let braced = |arg: &str| {
+        format!(
+            r#"contract C {{
+    function f() external {{
+        if (kind == 1) {{
+            absoluteCaps.setCap(POOL_ID, capsCap, capsCap);
+        }} else if (kind == 2) {{
+            dynamicCaps.setCap(POOL_ID, {arg}, uint64(1 days), uint64(vm.getBlockTimestamp() - 1 days));
+        }} else {{
+            absoluteCaps.setCap(POOL_ID, 0, capsCap);
+        }}
+    }}
+}}
+"#
+        )
+    };
+    let config = Arc::new(FormatterConfig::default());
+    let path = Path::new("test.sol");
+    // The `else if` line is exactly 120 columns wide, so it stays as it is.
+    assert_eq!(format(&source("caps_"), path, config.clone()), source("caps_"));
+    // One or two columns more and the line no longer fits.
+    for arg in ["capCap", "capsCap"] {
+        assert_eq!(format(&source(arg), path, config.clone()), braced(arg));
+        assert_eq!(format(&braced(arg), path, config.clone()), braced(arg));
+    }
+}
